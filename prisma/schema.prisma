@@ -1,0 +1,152 @@
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/lib/generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [pgvector(map: "vector", schema: "public"), pg_search]
+}
+
+model User {
+  id             String         @id @default(cuid())
+  name           String?
+  email          String         @unique
+  emailVerified  DateTime?
+  image          String?
+  hashedPassword String?
+  accounts       Account[]
+  sessions       Session[]
+  conversations  Conversation[]
+  knowledgeBases KnowledgeBase[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model KnowledgeBase {
+  id          String     @id @default(cuid())
+  name        String
+  description String?
+  icon        String     @default("book-open")
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents     Document[]
+  conversations Conversation[]
+  createdAt     DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  @@index([userId])
+}
+
+model Document {
+  id              String         @id @default(cuid())
+  title           String
+  fileName        String?
+  fileUrl         String
+  fileType        String
+  fileSize        Int?
+  content         String?
+  status          DocumentStatus @default(PENDING)
+  errorMessage    String?
+  metadata        Json?
+  knowledgeBaseId String
+  knowledgeBase   KnowledgeBase  @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  chunks          DocumentChunk[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  @@index([knowledgeBaseId])
+  @@index([status])
+}
+
+enum DocumentStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+model DocumentChunk {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  content    String
+  embedding  Unsupported("vector(1024)")?
+  chunkIndex Int
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  @@index([documentId])
+}
+
+model Conversation {
+  id              String        @id @default(cuid())
+  title           String        @default("新对话")
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  knowledgeBaseId String?
+  knowledgeBase   KnowledgeBase? @relation(fields: [knowledgeBaseId], references: [id], onDelete: SetNull)
+  messages        Message[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  @@index([userId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String
+  toolCalls      Json?
+  feedback       Feedback?
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+  @@index([conversationId])
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+enum Feedback {
+  THUMBS_UP
+  THUMBS_DOWN
+}
+
+model FileToken {
+  id         String   @id @default(cuid())
+  token      String   @unique
+  objectPath String
+  userId     String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  @@index([token])
+}

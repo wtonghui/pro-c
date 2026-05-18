@@ -1,0 +1,80 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: paradedb/paradedb:latest
+    container_name: ccbox-postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: 12345678
+      POSTGRES_DB: ccbox
+    ports:
+      - "5566:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/18/docker
+      - ./pg_custom.conf:/etc/postgresql/18/docker/conf.d/pg_custom.conf
+    command: >
+      postgres
+      -c shared_preload_libraries=pg_search
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ccbox"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ccbox-redis
+    ports:
+      - "6376:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # mc alias set myminio http://localhost:9000 admin 12345678
+  # mc admin user svcacct add myminio admin
+  minio:
+    image: minio/minio:latest
+    container_name: ccbox-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: 12345678
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ollama pull qwen3-embedding:0.6b
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ccbox-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    environment:
+      - OLLAMA_HOST=0.0.0.0 # 允许外部访问
+    # 如果需要 GPU 支持，取消下面的注释
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+volumes:
+  postgres_data:
+  redisdata:
+  miniodata:
+  ollama_data:
